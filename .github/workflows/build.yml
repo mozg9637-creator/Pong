@@ -1,0 +1,55 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-13 # Используем более старый Xcode для лучшей совместимости назад
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-size: '16'
+
+    - name: Install Cordova
+      run: npm install -g cordova
+
+    - name: Create Cordova Project
+      run: |
+        cordova create build_project com.retro.pingpong PingPong
+        cd build_project
+        cordova platform add ios
+        
+    - name: Inject HTML Game Code
+      run: |
+        rm -rf build_project/www/*
+        cp index.html build_project/www/index.html
+        cp config.xml build_project/config.xml
+
+    - name: Build Xcode Project
+      run: |
+        cd build_project
+        # Сборка без подписи (для Jailbreak/AppSync/3uTools)
+        cordova build ios --device -- CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+    - name: Package to IPA File
+      run: |
+        mkdir -p build_output/Payload
+        # Находим скомпилированное .app приложение и копируем в Payload
+        APP_PATH=$(find build_project/platforms/ios/build/device/ -name "*.app" | head -n 1)
+        cp -r "$APP_PATH" build_output/Payload/
+        cd build_output
+        zip -r ../PingPong.ipa Payload
+        
+    - name: Upload IPA Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: PingPong-iOS7-Unsigned-IPA
+        path: PingPong.ipa
